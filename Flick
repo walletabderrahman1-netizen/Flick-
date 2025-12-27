@@ -1,0 +1,102 @@
+-------------------------------------------------
+-- AIM LOCK TAB (Flick! Compatible)
+-------------------------------------------------
+local AimTab = Window:CreateTab("🎯 Aim Lock (Flick!)", 4483362458)
+
+local AimEnabled = false
+local SilentEnabled = false
+local TriggerEnabled = false
+local AimFOV = 150
+
+-- Hollow FOV Circle
+local FOVCircle = Drawing.new("Circle")
+FOVCircle.Color = Color3.fromRGB(0,255,0)
+FOVCircle.Thickness = 2
+FOVCircle.NumSides = 100
+FOVCircle.Radius = AimFOV
+FOVCircle.Filled = false
+FOVCircle.Visible = false
+
+-- Get closest enemy head
+local function GetClosestEnemyHead()
+    local closest, shortestDist = nil, AimFOV
+    for _, plr in pairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character and plr.Character:FindFirstChild("Head") then
+            local head = plr.Character.Head
+            local screenPos, onScreen = Camera:WorldToViewportPoint(head.Position)
+            if onScreen then
+                local dist = (Vector2.new(screenPos.X, screenPos.Y) - Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)).Magnitude
+                if dist < shortestDist then
+                    shortestDist = dist
+                    closest = head
+                end
+            end
+        end
+    end
+    return closest
+end
+
+-- UI Toggles
+AimTab:CreateToggle({
+    Name = "Enable Flick Aim Lock",
+    CurrentValue = false,
+    Callback = function(v)
+        AimEnabled = v
+        FOVCircle.Visible = v
+    end
+})
+
+AimTab:CreateToggle({
+    Name = "Enable Silent Aim",
+    CurrentValue = false,
+    Callback = function(v)
+        SilentEnabled = v
+    end
+})
+
+AimTab:CreateToggle({
+    Name = "Enable Triggerbot",
+    CurrentValue = false,
+    Callback = function(v)
+        TriggerEnabled = v
+    end
+})
+
+AimTab:CreateSlider({
+    Name = "FOV Radius",
+    Range = {50, 500},
+    Increment = 10,
+    CurrentValue = AimFOV,
+    Callback = function(v)
+        AimFOV = v
+        FOVCircle.Radius = v
+    end
+})
+
+-- Main Flick! Aim Logic
+RunService.RenderStepped:Connect(function()
+    FOVCircle.Position = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)
+    if not AimEnabled and not SilentEnabled and not TriggerEnabled then return end
+
+    local target = GetClosestEnemyHead()
+    if target then
+        -- Flick Aim: instantly snap camera
+        if AimEnabled then
+            Camera.CFrame = CFrame.new(Camera.CFrame.Position, target.Position)
+        end
+        -- Silent Aim: modifies Mouse.Hit if available
+        if SilentEnabled and getgenv().Mouse then
+            getgenv().Mouse.Hit = CFrame.new(target.Position)
+        end
+        -- Triggerbot: fires if aiming close to target
+        if TriggerEnabled then
+            local dist = (Camera.CFrame.LookVector:Dot((target.Position - Camera.CFrame.Position).Unit))
+            if dist > 0.98 then
+                local gun = LocalPlayer.Character:FindFirstChildOfClass("Tool")
+                if gun and gun:FindFirstChild("RemoteEvent") then
+                    gun.RemoteEvent:FireServer()
+                end
+            end
+        end
+    end
+end)
